@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen API — docs</title>
+<meta name="description" content="Image and text generation API: one-URL images, streaming text, and OpenAI-compatible endpoints on Cloudflare Workers AI.">
+<meta name="theme-color" content="#0a0a10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/docs.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Lumen Studio home"><img src="/favicon.svg" alt="" width="28" height="28"><span>Lumen<b>Studio</b></span></a>
+  <span class="spacer"></span>
+  <div class="top-actions">
+    <a class="btn btn-ghost btn-sm" href="/#/image">Create</a>
+    <a class="btn btn-ghost btn-sm" href="/#/write">Write</a>
+    <button id="themeBtn" class="icon-btn" type="button" aria-label="Switch light or dark theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="docs-hero">
+    <p class="eyebrow">Developer API · v2</p>
+    <h1>Images and words, <span class="grad-text">one request away.</span></h1>
+    <p class="lede">Every studio feature is an HTTP endpoint. Use images straight from a URL, stream text into your app, or point an OpenAI SDK at <code>/v1</code>.</p>
+    <div class="base-url"><span class="muted">Base URL</span><code id="baseUrl">https://your-worker.workers.dev</code><button type="button" class="btn btn-sm" data-copy-text="base">Copy</button></div>
+  </section>
+
+  <div class="docs-wrap">
+    <nav class="toc" aria-label="On this page">
+      <b>On this page</b>
+      <a href="#quick">Quick start</a>
+      <a href="#auth">Authentication</a>
+      <a href="#images">Images</a>
+      <a href="#text">Text</a>
+      <a href="#enhance">Prompt enhancer</a>
+      <a href="#openai">OpenAI-compatible</a>
+      <a href="#engines">Engines &amp; capacity</a>
+      <a href="#models">Models</a>
+      <a href="#errors">Errors &amp; limits</a>
+    </nav>
+
+    <article>
+      <section class="doc-sec" id="quick">
+        <h2>Quick start</h2>
+        <p>No SDK needed. These three lines cover most projects:</p>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">HTML — image in a tag</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="html">&lt;img src="{{BASE}}/api/image?prompt=a%20cozy%20cabin%20in%20the%20snow&amp;aspect=16:9&amp;style=cinematic" alt="A cozy cabin"&gt;</pre></div>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">cURL — text</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="sh">curl "{{BASE}}/api/text?prompt=Write%20a%20haiku%20about%20rain"</pre></div>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">JavaScript — OpenAI SDK</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="js">import OpenAI from "openai";
+const ai = new OpenAI({ baseURL: "{{BASE}}/v1", apiKey: "YOUR_KEY_OR_ANY_TEXT" });
+const r = await ai.chat.completions.create({ model: "llama-3.3-70b", messages: [{ role: "user", content: "Hi!" }] });
+console.log(r.choices[0].message.content);</pre></div>
+        <p class="callout"><b>Same prompt, same picture.</b> <code>GET /api/image</code> links are deterministic: the seed comes from the prompt unless you pass one, so a link always renders the same image. Add <code>seed=random</code> for a fresh take.</p>
+      </section>
+
+      <section class="doc-sec" id="auth">
+        <h2>Authentication</h2>
+        <p>By default the API is open, with per-IP rate limits. To keep your quota for your own projects, set a key:</p>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">Terminal</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="sh">npx wrangler secret put API_KEY   # several keys? separate them with commas</pre></div>
+        <p>Then send the key in any of these ways:</p>
+        <ul>
+          <li><code>Authorization: Bearer YOUR_KEY</code> (recommended; this is what OpenAI SDKs send)</li>
+          <li><code>x-api-key: YOUR_KEY</code></li>
+          <li><code>?key=YOUR_KEY</code> in the URL. Handy for <code>&lt;img&gt;</code> tags, but the key becomes visible.</li>
+        </ul>
+        <p>While <code>PUBLIC_STUDIO</code> is <code>"true"</code> (default), the studio on your own site keeps working without a key, because browser same-origin requests are allowed. Set it to <code>"false"</code> in <code>wrangler.jsonc</code> and the studio asks visitors for the key too.</p>
+      </section>
+
+      <section class="doc-sec" id="images">
+        <h2>Images</h2>
+        <div class="endpoint"><span class="m get">GET</span><span class="m post">POST</span><span>/api/image</span></div>
+        <p>Returns the image bytes (<code>image/jpeg</code>) by default. Pass <code>format=json</code> to get base64 JSON instead. Send parameters as a query string (GET) or as a JSON body (POST).</p>
+        <div class="tablewrap"><table class="ptable">
+          <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td>prompt</td><td>string, required</td><td>What to draw. Up to 2,000 characters.</td></tr>
+            <tr><td>model</td><td>string</td><td><code>flux-2-klein-4b</code> (default), <code>flux-schnell</code>, <code>flux-2-klein-9b</code>, <code>flux-2-pro</code> (Azure), <code>flux-2-dev</code>, <code>phoenix</code>, <code>lucid-origin</code>, or any <code>@cf/…</code> model id.</td></tr>
+            <tr><td>style</td><td>string</td><td><code>none</code>, <code>cinematic</code>, <code>photo</code>, <code>anime</code>, <code>watercolor</code>, <code>oil</code>, <code>render3d</code>, <code>pixel</code>, <code>neon</code>, <code>fantasy</code>, <code>isometric</code>, <code>sketch</code>.</td></tr>
+            <tr><td>aspect</td><td>string</td><td><code>1:1</code>, <code>4:5</code>, <code>3:4</code>, <code>2:3</code>, <code>9:16</code>, <code>4:3</code>, <code>3:2</code>, <code>16:9</code> (about 1 megapixel each).</td></tr>
+            <tr><td>width, height</td><td>integer</td><td>Instead of <code>aspect</code>: 256–1920, rounded to multiples of 16. <code>size=1344x768</code> also works.</td></tr>
+            <tr><td>steps</td><td>integer</td><td>Denoising steps. Defaults to the model’s best value (4 for FLUX.2 Klein).</td></tr>
+            <tr><td>seed</td><td>integer</td><td>The same seed and settings give the same image. GET defaults to a seed derived from the prompt; POST defaults to random.</td></tr>
+            <tr><td>guidance</td><td>number</td><td>1–20. How closely to follow the prompt (FLUX.2 Dev and Leonardo models).</td></tr>
+            <tr><td>negative_prompt</td><td>string</td><td>What to avoid (Leonardo Phoenix).</td></tr>
+            <tr><td>format</td><td>string</td><td><code>json</code> returns <code>{ image: "data:image/jpeg;base64,…", seed, width, height, model, style, prompt, engine, ms }</code>.</td></tr>
+          </tbody>
+        </table></div>
+        <p>Response headers describe what was made and are readable cross-origin: <code>x-seed</code>, <code>x-model</code>, <code>x-width</code>, <code>x-height</code>, <code>x-engine</code> (which engine ran it), <code>x-ms</code> (generation time) and <code>x-fallback: azure</code> when FLUX.2 Pro stepped in.</p>
+        <div class="codebox" data-tabs><div class="code-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">cURL</button><button type="button" role="tab" aria-selected="false">JavaScript</button><button type="button" role="tab" aria-selected="false">Python</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="sh">curl -X POST "{{BASE}}/api/image" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -d '{"prompt":"a koi pond at dusk","style":"watercolor","aspect":"3:4"}' \
+  --output koi.jpg</pre>
+<pre data-lang="js" hidden>const res = await fetch("{{BASE}}/api/image", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: "Bearer YOUR_KEY" },
+  body: JSON.stringify({ prompt: "a koi pond at dusk", style: "watercolor", aspect: "3:4" }),
+});
+if (!res.ok) throw new Error((await res.json()).error.message);
+const blob = await res.blob();              // image/jpeg
+const seed = res.headers.get("x-seed");     // reuse it to recreate this image
+document.querySelector("img").src = URL.createObjectURL(blob);</pre>
+<pre data-lang="py" hidden>import requests
+
+r = requests.post(
+    "{{BASE}}/api/image",
+    json={"prompt": "a koi pond at dusk", "style": "watercolor", "aspect": "3:4"},
+    headers={"Authorization": "Bearer YOUR_KEY"},
+    timeout=120,
+)
+r.raise_for_status()
+open("koi.jpg", "wb").write(r.content)
+print("seed:", r.headers["x-seed"])</pre></div>
+      </section>
+
+      <section class="doc-sec" id="text">
+        <h2>Text</h2>
+        <div class="endpoint"><span class="m get">GET</span><span class="m post">POST</span><span>/api/text</span></div>
+        <p>GET returns plain text, which is handy in scripts. POST returns JSON <code>{ text, reasoning?, model, usage }</code>, or a server-sent event stream when <code>stream</code> is true.</p>
+        <div class="tablewrap"><table class="ptable">
+          <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td>prompt</td><td>string</td><td>Your request. Required unless you send <code>messages</code>.</td></tr>
+            <tr><td>messages</td><td>array</td><td>Chat history: <code>[{ "role": "user" | "assistant" | "system", "content": "…" }]</code>.</td></tr>
+            <tr><td>preset</td><td>string</td><td><code>chat</code>, <code>story</code>, <code>poem</code>, <code>image-prompt</code>, <code>character</code>, <code>summarize</code>, <code>rewrite</code>. Each sets a tuned system instruction.</td></tr>
+            <tr><td>system</td><td>string</td><td>Your own system instruction. Overrides the preset.</td></tr>
+            <tr><td>model</td><td>string</td><td><code>gpt-oss-120b</code> (default), <code>llama-3.3-70b</code>, <code>mistral-small-3.1</code>, <code>gpt-oss-20b</code>, <code>glm-4.7-flash</code>, <code>gemma-4-26b</code>, <code>llama-4-scout</code>, or any <code>@cf/…</code> id.</td></tr>
+            <tr><td>temperature</td><td>number</td><td>0–2. Default 0.8; lower is more focused.</td></tr>
+            <tr><td>max_tokens</td><td>integer</td><td>16–8192. Default 1536 (4096 for reasoning models, whose thinking counts too).</td></tr>
+            <tr><td>stream</td><td>boolean</td><td>Stream tokens as server-sent events.</td></tr>
+            <tr><td>format</td><td>string</td><td><code>text</code> or <code>json</code>. GET defaults to <code>text</code>, POST to <code>json</code>.</td></tr>
+          </tbody>
+        </table></div>
+        <h3>Stream format</h3>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">Server-sent events</button></div>
+<pre data-lang="txt">data: {"reasoning":"The user wants…"}     ← reasoning models only
+data: {"delta":"Once upon"}
+data: {"delta":" a time"}
+data: {"usage":{"input":72,"output":14,"total":86},"model":"llama-3.3-70b"}
+data: [DONE]</pre></div>
+        <div class="codebox" data-tabs><div class="code-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">JavaScript (streaming)</button><button type="button" role="tab" aria-selected="false">Python</button><button type="button" role="tab" aria-selected="false">cURL</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="js">const res = await fetch("{{BASE}}/api/text", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ prompt: "A story about a brave toaster", preset: "story", stream: true }),
+});
+const reader = res.body.getReader();
+const decoder = new TextDecoder();
+let buffer = "";
+for (;;) {
+  const { value, done } = await reader.read();
+  if (done) break;
+  buffer += decoder.decode(value, { stream: true });
+  const events = buffer.split("\n\n");
+  buffer = events.pop();
+  for (const event of events) {
+    const data = event.replace(/^data: /, "");
+    if (data === "[DONE]") continue;
+    const msg = JSON.parse(data);
+    if (msg.delta) output.textContent += msg.delta;   // append to your page
+  }
+}</pre>
+<pre data-lang="py" hidden>import requests
+
+r = requests.post(
+    "{{BASE}}/api/text",
+    json={"prompt": "Summarize: the mitochondria is the powerhouse of the cell…", "preset": "summarize"},
+    timeout=120,
+)
+r.raise_for_status()
+print(r.json()["text"])</pre>
+<pre data-lang="sh" hidden>curl -N -X POST "{{BASE}}/api/text" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"A poem about monsoon rain","preset":"poem","stream":true}'</pre></div>
+      </section>
+
+      <section class="doc-sec" id="enhance">
+        <h2>Prompt enhancer</h2>
+        <div class="endpoint"><span class="m get">GET</span><span class="m post">POST</span><span>/api/enhance</span></div>
+        <p>Turns a short idea into a detailed image prompt in about a second (Llama 3.3 70B by default). Parameters: <code>prompt</code> (required), and optionally <code>style</code> and <code>model</code>. Returns <code>{ prompt, original, model }</code>.</p>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">cURL</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="sh">curl "{{BASE}}/api/enhance?prompt=cat%20in%20space&amp;style=anime"</pre></div>
+      </section>
+
+      <section class="doc-sec" id="openai">
+        <h2>OpenAI-compatible</h2>
+        <div class="endpoint"><span class="m post">POST</span><span>/v1/chat/completions</span></div>
+        <div class="endpoint"><span class="m post">POST</span><span>/v1/images/generations</span></div>
+        <div class="endpoint"><span class="m get">GET</span><span>/v1/models</span></div>
+        <p>Drop-in for OpenAI SDKs and tools: set the base URL to <code>{{BASE}}/v1</code>. Chat supports <code>stream: true</code>, and reasoning models also send <code>reasoning_content</code>. Unknown model names such as <code>gpt-4o-mini</code> fall back to the default model, so existing code keeps working.</p>
+        <p>Images accept <code>prompt</code>, <code>model</code>, <code>n</code> (1–4, generated in parallel on different engines), <code>size</code> (for example <code>1024x1024</code> or <code>1344x768</code>), <code>response_format</code> (<code>b64_json</code> or <code>url</code>; <code>url</code> returns a <code>data:</code> URL) and the extras <code>style</code> and <code>seed</code>.</p>
+        <div class="codebox" data-tabs><div class="code-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Python</button><button type="button" role="tab" aria-selected="false">JavaScript</button><button type="button" role="tab" aria-selected="false">cURL</button><button type="button" class="copy">Copy</button></div>
+<pre data-lang="py">from openai import OpenAI
+import base64
+
+client = OpenAI(base_url="{{BASE}}/v1", api_key="YOUR_KEY_OR_ANY_TEXT")
+
+# Chat (streaming)
+stream = client.chat.completions.create(
+    model="gpt-oss-120b",
+    messages=[{"role": "user", "content": "Give me three names for a bakery on Mars."}],
+    stream=True,
+)
+for chunk in stream:
+    print(chunk.choices[0].delta.content or "", end="")
+
+# Images
+img = client.images.generate(model="flux-2-klein-4b", prompt="a paper boat in a storm",
+                             size="1344x768", response_format="b64_json")
+open("boat.jpg", "wb").write(base64.b64decode(img.data[0].b64_json))</pre>
+<pre data-lang="js" hidden>import OpenAI from "openai";
+const ai = new OpenAI({ baseURL: "{{BASE}}/v1", apiKey: "YOUR_KEY_OR_ANY_TEXT" });
+
+const chat = await ai.chat.completions.create({
+  model: "llama-3.3-70b",
+  messages: [{ role: "system", content: "You are concise." }, { role: "user", content: "What is a black hole?" }],
+});
+console.log(chat.choices[0].message.content);
+
+const img = await ai.images.generate({ model: "flux-2-pro", prompt: "a glass greenhouse on the moon", size: "1024x1024" });
+document.querySelector("img").src = img.data[0].url;   // a data: URL</pre>
+<pre data-lang="sh" hidden>curl "{{BASE}}/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -d '{"model":"llama-3.3-70b","messages":[{"role":"user","content":"Hello!"}]}'</pre></div>
+      </section>
+
+      <section class="doc-sec" id="engines">
+        <h2>Engines &amp; capacity</h2>
+        <div class="endpoint"><span class="m get">GET</span><span>/api/status</span></div>
+        <p>Generation is spread across several Cloudflare Workers AI accounts (“engines”). Each request starts on a different engine, so batches run in parallel. When an engine uses up its free daily allocation (10,000 neurons) it rests until 00:00 UTC and the others carry on. When every engine is resting, image requests fall back to <b>FLUX.2 Pro</b> on Azure, within its own daily allowance.</p>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">Response</button></div>
+<pre data-lang="js">{
+  "engines": [{ "name": "Engine 1", "state": "ready", "until": null }, …],
+  "ready": 6, "total": 6, "resetsAt": "2026-12-12T00:00:00.000Z",
+  "flux2Pro": { "enabled": true, "limit": 150, "remaining": 147 }
+}</pre></div>
+      </section>
+
+      <section class="doc-sec" id="models">
+        <h2>Models</h2>
+        <p>Live from <code>GET /api/models</code>. Costs are Workers AI neurons per ~1-megapixel image; each engine gets 10,000 a day. ★ marks costly or paid models.</p>
+        <h3>Image</h3>
+        <div class="tablewrap"><table class="ptable" id="imgModels"><thead><tr><th>id</th><th>Name</th><th>Notes</th><th>Supports</th></tr></thead><tbody><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
+        <h3>Text</h3>
+        <div class="tablewrap"><table class="ptable" id="txtModels"><thead><tr><th>id</th><th>Name</th><th>Notes</th><th>Upstream</th></tr></thead><tbody><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
+      </section>
+
+      <section class="doc-sec" id="errors">
+        <h2>Errors &amp; limits</h2>
+        <p>Errors use one JSON shape, compatible with OpenAI clients:</p>
+        <div class="codebox"><div class="code-tabs"><button type="button" aria-selected="true">JSON</button></div>
+<pre data-lang="js">{ "error": { "message": "Missing \"prompt\".", "type": "missing_prompt", "status": 400 } }</pre></div>
+        <div class="tablewrap"><table class="ptable">
+          <thead><tr><th>Status</th><th>type</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>400</td><td><code>missing_prompt</code>, <code>invalid_input</code>, <code>unknown_model</code>, <code>content_blocked</code></td><td>Fix the request; the message says what to change.</td></tr>
+            <tr><td>401</td><td><code>unauthorized</code></td><td>An API key is set and none (or a wrong one) was sent.</td></tr>
+            <tr><td>429</td><td><code>rate_limited</code></td><td>Per-IP limit: 24 images and 30 text requests per minute. Requests with a valid key skip it.</td></tr>
+            <tr><td>429</td><td><code>quota_exceeded</code></td><td>Every engine (and the FLUX.2 Pro allowance) is used up for today; they refill at 00:00 UTC.</td></tr>
+            <tr><td>502 / 503</td><td><code>upstream_error</code>, <code>model_busy</code></td><td>The model failed or is busy on every engine. Retry after a few seconds.</td></tr>
+          </tbody>
+        </table></div>
+        <p>CORS is open (<code>*</code>), so you can call the API from any website’s JavaScript.</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer class="foot">
+  <p class="foot-links"><a href="/">Studio</a><a href="/api/health">Health</a><a href="/api/status">Engine status</a><a href="/api/models">Models JSON</a></p>
+  <p>Powered by <a href="https://developers.cloudflare.com/workers-ai/" rel="noopener" target="_blank">Cloudflare Workers AI</a> and FLUX.2 Pro on Azure AI Foundry</p>
+</footer>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+  const BASE = location.origin;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  $('#baseUrl').textContent = BASE;
+
+  $('#themeBtn').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) { /* ignore */ }
+  });
+
+  const KW = /\b(const|let|await|async|import|from|for|if|of|new|return|def|print|in|with|as|true|false|None|throw|continue|break)\b/g;
+  function hl(text, lang) {
+    const comment = lang === 'js' ? '\\/\\/[^\\n]*' : (lang === 'py' || lang === 'sh') ? '#[^\\n]*' : '(?!)';
+    const re = new RegExp(`(${comment})|("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*')|${KW.source}|\\b(\\d+(?:\\.\\d+)?)\\b`, 'g');
+    let out = '', last = 0, m;
+    while ((m = re.exec(text))) {
+      out += esc(text.slice(last, m.index));
+      const cls = m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n';
+      out += `<span class="${cls}">${esc(m[0])}</span>`;
+      last = re.lastIndex;
+    }
+    return out + esc(text.slice(last));
+  }
+  $$('pre[data-lang]').forEach((p) => {
+    const raw = p.textContent.replaceAll('{{BASE}}', BASE);
+    p.dataset.raw = raw;
+    p.innerHTML = ['js', 'py', 'sh'].includes(p.dataset.lang) ? hl(raw, p.dataset.lang) : esc(raw);
+  });
+  $$('.doc-sec p, .doc-sec li').forEach((n) => { if (n.innerHTML.includes('{{BASE}}')) n.innerHTML = n.innerHTML.replaceAll('{{BASE}}', esc(BASE)); });
+
+  const toast = (msg) => {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+    $('#toasts').append(t);
+    setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 200); }, 2200);
+  };
+  const copy = (text) => navigator.clipboard?.writeText(text).then(() => toast('Copied to clipboard'), () => window.prompt('Copy this:', text));
+
+  $$('.codebox').forEach((box) => {
+    const tabs = $$('.code-tabs button:not(.copy)', box), pres = $$('pre', box);
+    if (box.hasAttribute('data-tabs')) tabs.forEach((t, i) => t.addEventListener('click', () => { tabs.forEach((x, j) => x.setAttribute('aria-selected', String(i === j))); pres.forEach((p, j) => { p.hidden = i !== j; }); }));
+    $('.copy', box)?.addEventListener('click', () => { const p = pres.find((x) => !x.hidden) || pres[0]; copy(p.dataset.raw || p.textContent); });
+  });
+  $('[data-copy-text="base"]').addEventListener('click', () => copy(BASE));
+
+  const links = $$('.toc a'), secs = links.map((a) => $(a.getAttribute('href')));
+  const onScroll = () => { let cur = 0; secs.forEach((s, i) => { if (s && s.getBoundingClientRect().top < 140) cur = i; }); links.forEach((a, i) => a.classList.toggle('on', i === cur)); };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  fetch('/api/models').then((r) => r.json()).then((c) => {
+    const yes = (b, label) => (b ? label : null);
+    $('#imgModels tbody').innerHTML = c.image.map((m) => `<tr><td>${esc(m.id)}${m.premium ? ' ★' : ''}${m.id === c.defaults.image ? ' <span class="muted">(default)</span>' : ''}</td><td>${esc(m.name)}</td><td>${esc(m.tag || '')}${m.cost ? ` · ≈${m.cost.toLocaleString()} neurons` : ''}${m.paid ? ' · billed to Azure' : ''}</td><td>${[yes(m.sizes, 'sizes'), yes(m.seed, 'seed'), yes(m.guidance, 'guidance'), yes(m.negative, 'negative'), m.steps ? `≤${m.steps.max} steps` : null].filter(Boolean).join(' · ')}</td></tr>`).join('');
+    $('#txtModels tbody').innerHTML = c.text.map((m) => `<tr><td>${esc(m.id)}${m.id === c.defaults.text ? ' <span class="muted">(default)</span>' : ''}</td><td>${esc(m.name)}</td><td>${esc(m.tag || '')}${m.reasoning ? ' · reasoning' : ''}</td><td><code>${esc(m.model)}</code></td></tr>`).join('');
+  }).catch(() => { $$('#imgModels tbody, #txtModels tbody').forEach((b) => { b.innerHTML = '<tr><td colspan="4" class="muted">Could not load models — see /api/models.</td></tr>'; }); });
+})();
+</script>
+</body>
+</html>

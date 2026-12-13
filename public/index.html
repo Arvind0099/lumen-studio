@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lumen Studio — AI images &amp; writing</title>
+<meta name="description" content="Create images with FLUX.2 and write with open language models — fast, in your browser, with an image and text API for your own projects.">
+<meta name="theme-color" content="#0a0a10">
+<meta property="og:title" content="Lumen Studio — AI images & writing">
+<meta property="og:description" content="Images with FLUX.2, writing with open models, and a one-URL API for your projects.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/studio.css">
+<link rel="modulepreload" href="/js/ui.js">
+<link rel="modulepreload" href="/js/store.js">
+<link rel="modulepreload" href="/js/api.js">
+<link rel="modulepreload" href="/js/gallery.js">
+<link rel="modulepreload" href="/js/image.js">
+<link rel="modulepreload" href="/js/lightbox.js">
+<link rel="modulepreload" href="/js/write.js">
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Lumen Studio home"><img src="/favicon.svg" alt="" width="28" height="28"><span>Lumen<b>Studio</b></span></a>
+  <nav class="tabs" role="tablist" aria-label="Studio">
+    <a role="tab" href="#/image" data-mode="image" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>Create
+    </a>
+    <a role="tab" href="#/write" data-mode="write" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Write
+    </a>
+  </nav>
+  <div class="top-actions">
+    <div class="status-wrap">
+      <button class="status-pill" id="statusBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="statusPop">
+        <span class="dot" id="statusDot"></span><span id="statusText">Engines</span>
+      </button>
+      <div class="status-pop" id="statusPop" role="dialog" aria-label="Engine status" hidden></div>
+    </div>
+    <a class="btn btn-ghost btn-sm hide-sm" href="/docs">API</a>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch light or dark theme" title="Theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ============================================================ CREATE -->
+  <section class="view view-image" id="imageView" aria-label="Image studio">
+    <form class="composer" id="imgForm" novalidate>
+      <div class="composer-scroll">
+        <div>
+          <label class="label" for="prompt">Describe your image</label>
+          <div class="prompt-box">
+            <textarea id="prompt" rows="4" maxlength="2000" placeholder="A lighthouse on a cliff at golden hour, waves crashing below…" autocomplete="off" spellcheck="true"></textarea>
+            <div class="prompt-bar">
+              <button type="button" class="tool-btn" id="enhanceBtn" title="Rewrite into a detailed prompt">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg><span>Enhance</span>
+              </button>
+              <button type="button" class="tool-btn" id="surpriseBtn" title="Random idea">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/></svg><span>Surprise</span>
+              </button>
+              <span class="spacer"></span>
+              <span class="counter" id="promptCount" aria-live="polite">0 / 2000</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <span class="label" id="modelLabel">Model</span>
+          <div class="model-picker" id="modelPicker">
+            <button type="button" class="model-current" id="modelCurrent" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="modelLabel modelCurrent"></button>
+            <div class="model-menu" id="modelMenu" role="listbox" aria-labelledby="modelLabel" tabindex="-1" hidden></div>
+          </div>
+        </div>
+
+        <div>
+          <span class="label" id="aspectLabel">Aspect ratio <span class="val" id="sizeHint"></span></span>
+          <div class="aspect-grid" id="aspectGrid" role="radiogroup" aria-labelledby="aspectLabel"></div>
+        </div>
+
+        <div>
+          <span class="label" id="styleLabel">Style</span>
+          <div class="chips" id="styleChips" role="radiogroup" aria-labelledby="styleLabel"></div>
+        </div>
+
+        <div>
+          <span class="label" id="countLabel">Number of images</span>
+          <div class="seg" id="countSeg" role="radiogroup" aria-labelledby="countLabel"></div>
+        </div>
+
+        <details class="advanced" id="advanced">
+          <summary>Advanced settings</summary>
+          <div class="adv-body">
+            <div id="negWrap">
+              <label class="label" for="negPrompt">Avoid in the image</label>
+              <input class="input" id="negPrompt" placeholder="blurry, watermark, extra fingers" maxlength="500">
+            </div>
+            <div id="stepsWrap">
+              <label class="label" for="steps">Steps <span class="val" id="stepsVal"></span></label>
+              <input type="range" id="steps" min="1" max="4" step="1">
+            </div>
+            <div id="guidWrap">
+              <label class="label" for="guidance">Prompt strength <span class="val" id="guidVal"></span></label>
+              <input type="range" id="guidance" min="1" max="15" step="0.5" value="4">
+            </div>
+            <div id="seedWrap">
+              <label class="label" for="seed">Seed <span class="val">same seed = same image</span></label>
+              <div class="seed-row">
+                <input class="input" id="seed" inputmode="numeric" placeholder="Random" autocomplete="off">
+                <button type="button" class="btn btn-sm" id="seedRandom" title="Use a random seed">Random</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="composer-foot">
+        <button type="submit" class="btn btn-primary btn-lg btn-block generate-btn" id="generateBtn">
+          <span class="spin" aria-hidden="true"></span><span id="generateLabel">Generate</span><span class="badge-run" id="runBadge" hidden></span><kbd class="hide-sm">Ctrl ↵</kbd>
+        </button>
+        <p class="hint" id="costHint" aria-live="polite"></p>
+      </div>
+    </form>
+
+    <section class="gallery" aria-labelledby="galleryTitle">
+      <div class="gallery-head">
+        <h1 id="galleryTitle">Your creations</h1>
+        <span class="muted" id="galleryCount"></span>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost btn-sm btn-danger" id="clearAll" type="button" hidden>Clear all</button>
+      </div>
+      <div class="empty" id="emptyState">
+        <div class="empty-art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg></div>
+        <h2>What will you <span class="grad-text">create</span> today?</h2>
+        <p>Describe a scene and press Generate. Images appear here in a few seconds and stay saved in this browser.</p>
+        <div class="ideas" id="ideaCards"></div>
+      </div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+    </section>
+  </section>
+
+  <!-- ============================================================ WRITE -->
+  <section class="view view-write" id="writeView" aria-label="Writing studio" hidden>
+    <div class="chat">
+      <div class="chat-toolbar">
+        <div class="chips" id="presetChips" role="radiogroup" aria-label="Writing mode"></div>
+        <select class="select select-sm" id="txtModel" aria-label="Text model"></select>
+        <details class="popover" id="chatSettings">
+          <summary class="icon-btn" title="Writing settings" aria-label="Writing settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+          </summary>
+          <div class="popover-body">
+            <div>
+              <label class="label" for="temperature">Creativity <span class="val" id="tempVal"></span></label>
+              <input type="range" id="temperature" min="0" max="1.5" step="0.05">
+            </div>
+            <div>
+              <span class="label" id="lengthLabel">Length</span>
+              <div class="seg" id="lengthSeg" role="radiogroup" aria-labelledby="lengthLabel"></div>
+            </div>
+            <div>
+              <label class="label" for="customSystem">Custom instructions</label>
+              <textarea class="textarea" id="customSystem" rows="3" maxlength="4000" placeholder="Optional — e.g. “Reply in Hindi” or “Write for kids”"></textarea>
+            </div>
+          </div>
+        </details>
+        <button class="btn btn-ghost btn-sm" id="newChat" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat
+        </button>
+      </div>
+
+      <div class="chat-empty" id="chatEmpty">
+        <div class="empty-art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+        <h2>Write anything, <span class="grad-text">together</span>.</h2>
+        <p>Stories, poems, characters, summaries or detailed image prompts. Pick a mode above, then ask away.</p>
+        <div class="ideas" id="chatIdeas"></div>
+      </div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+
+      <form class="chat-composer" id="chatForm" novalidate>
+        <div class="composer-box">
+          <label class="sr-only" for="chatInput">Message</label>
+          <textarea id="chatInput" rows="1" maxlength="20000" placeholder="Ask anything, or describe what to write…"></textarea>
+          <button type="button" class="btn" id="stopBtn" hidden>Stop</button>
+          <button type="submit" class="btn btn-primary" id="sendBtn" aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <p class="chat-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<dialog class="lightbox" id="lightbox" aria-label="Image viewer">
+  <div class="lb-stage">
+    <img id="lbImg" alt="">
+    <button class="lb-nav prev" id="lbPrev" type="button" aria-label="Previous image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button class="lb-nav next" id="lbNext" type="button" aria-label="Next image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+  </div>
+  <aside class="lb-side">
+    <div class="lb-head"><strong>Image details</strong><button class="icon-btn" id="lbClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <p class="lb-prompt" id="lbPrompt"></p>
+    <dl class="lb-meta" id="lbMeta"></dl>
+    <div class="lb-actions">
+      <button class="btn btn-primary wide" id="lbDownload" type="button">Download</button>
+      <button class="btn" id="lbCopyImg" type="button">Copy image</button>
+      <button class="btn" id="lbCopyPrompt" type="button">Copy prompt</button>
+      <button class="btn" id="lbReuse" type="button">Reuse settings</button>
+      <button class="btn" id="lbVary" type="button">New variation</button>
+      <button class="btn" id="lbLink" type="button">Copy API link</button>
+      <button class="btn btn-danger" id="lbDelete" type="button">Delete</button>
+    </div>
+  </aside>
+</dialog>
+
+<dialog class="modal" id="keyDialog" aria-labelledby="keyTitle">
+  <form method="dialog" id="keyForm">
+    <h2 id="keyTitle">Access key needed</h2>
+    <p>This studio is private. Enter the access key to continue — it stays in this browser only.</p>
+    <label class="sr-only" for="keyInput">Access key</label>
+    <input class="input" id="keyInput" type="password" autocomplete="off" placeholder="Access key">
+    <div class="row"><button class="btn btn-ghost" value="cancel" type="submit">Cancel</button><button class="btn btn-primary" value="save" id="keySave" type="submit">Continue</button></div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

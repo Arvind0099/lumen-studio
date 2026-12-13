@@ -1,0 +1,50 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4.86.0/config-schema.json",
+  "name": "lumen-studio",
+  "main": "src/index.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Engine 1: this account's Workers AI (free daily allocation included).
+  "ai": { "binding": "AI", "remote": true },
+
+  // Remembers which engines used up today's allocation, shared by every Worker instance.
+  "kv_namespaces": [{ "binding": "POOL_STATE", "id": "<your-kv-namespace-id>" }],
+
+  // The studio UI lives in ./public. API routes run through the Worker first.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/v1/*"]
+  },
+
+  // Per-IP rate limits. Requests carrying a valid API key skip these limits.
+  "ratelimits": [
+    { "name": "IMAGE_LIMITER", "namespace_id": "41001", "simple": { "limit": 24, "period": 60 } },
+    { "name": "TEXT_LIMITER", "namespace_id": "41002", "simple": { "limit": 30, "period": 60 } }
+  ],
+
+  "vars": {
+    // "true"  → the studio UI on this site works without a key even when API_KEY is set.
+    // "false" → the UI asks visitors for the key too (fully private deployment).
+    "PUBLIC_STUDIO": "true",
+    "DEFAULT_IMAGE_MODEL": "flux-2-klein-4b",
+    "DEFAULT_TEXT_MODEL": "gpt-oss-120b",
+    "ENHANCE_MODEL": "llama-3.3-70b",
+    // When every free engine is spent, fall back to FLUX.2 Pro on Azure ("false" to disable).
+    "AZURE_FALLBACK": "true",
+    // FLUX.2 Pro images per UTC day (it is billed to your Azure account).
+    "AZURE_DAILY_LIMIT": "150"
+  },
+
+  // Secrets (never commit them — `.dev.vars` holds local copies):
+  //   CF_IMAGE_<n>="label:accountId" + CF_IMAGE_<n>_TOKEN   extra Workers AI accounts (engines 2..N)
+  //   AZURE_FLUX_URL + AZURE_FLUX_KEY                        FLUX.2 Pro on Azure AI Foundry
+  //   API_KEY                                                optional; comma-separated keys lock the API
+  // Upload them all with: npx wrangler secret bulk secrets.json
+
+  "observability": { "enabled": true }
+}

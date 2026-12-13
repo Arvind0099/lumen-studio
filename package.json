@@ -1,0 +1,15 @@
+{
+  "name": "lumen-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "AI image + text studio and developer API on Cloudflare Workers, pooled across several Workers AI accounts.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "test": "node --test test/",
+    "set-key": "wrangler secret put API_KEY"
+  },
+  "license": "AGPL-3.0-only"
+}
